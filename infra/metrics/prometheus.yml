@@ -1,0 +1,9 @@
+# Prometheus scraping config for TokenSieve
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: tokensieve
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app:8000"]

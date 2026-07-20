@@ -1,0 +1,80 @@
+{
+  "model": "qwen3.6:35b",
+  "gateway_url": "http://localhost:8000/v1/chat/completions",
+  "requests_per_size": 3,
+  "timestamp": "2026-06-29T20:06:20-0400",
+  "contexts": {
+    "short": {
+      "baseline": {
+        "latency_p50_ms": 3295.9,
+        "latency_p95_ms": 6694.9,
+        "avg_latency_ms": 4273.8,
+        "input_tokens": 105,
+        "output_tokens": 466,
+        "success_rate_pct": 100.0
+      },
+      "pruned": {
+        "latency_p50_ms": 4843.2,
+        "latency_p95_ms": 6808.1,
+        "avg_latency_ms": 4839.5,
+        "input_tokens": 105,
+        "output_tokens": 527,
+        "success_rate_pct": 100.0
+      },
+      "savings": {
+        "input_token_reduction_pct": 0.0,
+        "output_token_reduction_pct": -13.1,
+        "total_token_savings": -61,
+        "cost_usd_saved": -0.00061
+      }
+    },
+    "medium": {
+      "baseline": {
+        "latency_p50_ms": 23420.9,
+        "latency_p95_ms": 23736.3,
+        "avg_latency_ms": 22517.0,
+        "input_tokens": 592,
+        "output_tokens": 2452,
+        "success_rate_pct": 100.0
+      },
+      "pruned": {
+        "latency_p50_ms": 19168.3,
+        "latency_p95_ms": 20814.0,
+        "avg_latency_ms": 19383.6,
+        "input_tokens": 592,
+        "output_tokens": 1902,
+        "success_rate_pct": 100.0
+      },
+      "savings": {
+        "input_token_reduction_pct": 0.0,
+        "output_token_reduction_pct": 22.4,
+        "total_token_savings": 550,
+        "cost_usd_saved": 0.0055
+      }
+    },
+    "long": {
+      "baseline": {
+        "latency_p50_ms": 48566.4,
+        "latency_p95_ms": 56691.2,
+        "avg_latency_ms": 50879.1,
+        "input_tokens": 485,
+        "output_tokens": 4980,
+        "success_rate_pct": 100.0
+      },
+      "pruned": {
+        "latency_p50_ms": 41768.5,
+        "latency_p95_ms": 42752.3,
+        "avg_latency_ms": 41114.3,
+        "input_tokens": 485,
+        "output_tokens": 4038,
+        "success_rate_pct": 100.0
+      },
+      "savings": {
+        "input_token_reduction_pct": 0.0,
+        "output_token_reduction_pct": 18.9,
+        "total_token_savings": 942,
+        "cost_usd_saved": 0.00942
+      }
+    }
+  }
+}

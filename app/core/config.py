@@ -55,13 +55,13 @@ class Settings(BaseSettings):
     context_optimization_enabled: bool = Field(
         default=False,
         validation_alias="CONTEXT_OPTIMIZATION_ENABLED",
-        description="Enable automatic context optimization (pruning + compression).",
+        description="Enable automatic token optimization (input dedup + output budget).",
     )
     context_token_threshold: int = Field(
-        default=8_000,
+        default=1,  # Any request above 1 token can benefit from optimization
         gt=0,
         validation_alias="CONTEXT_TOKEN_THRESHOLD",
-        description="Input token threshold to trigger context optimization.",
+        description="Minimum input tokens to trigger optimization.",
     )
     context_token_budget: int = Field(
         default=6_000,
@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     context_strategy: str = Field(
         default="balanced",
         validation_alias="CONTEXT_STRATEGY",
-        description="Optimization strategy: aggressive, balanced, conservative.",
+        description="Optimization strategy: balanced default.",
     )
 
     # ─── Context Pruning (legacy/deprecated) ──────────────────────────
@@ -98,7 +98,7 @@ class Settings(BaseSettings):
 
     # ─── Conciseness Directive ──────────────────────────────────────
     conciseness_enabled: bool = Field(
-        default=True,
+        default=False,
         validation_alias="ENABLE_CONCISE_OUTPUT",
         description="Whether to inject conciseness directives into system messages.",
     )

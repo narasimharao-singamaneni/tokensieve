@@ -1,152 +1,86 @@
-# TokenSieve – Proxy Gateway Architecture
+# Architecture
 
-## 1. System Components
-
-### Ingestion Gateway (FastAPI ASGI)
-- **Responsibility:** Owns the edge network interface.
-- **Behavior:** Intercepts incoming standard JSON payloads, validates structure using Pydantic contracts, and coordinates execution phases without blocking the primary ASGI event loop.
-
-### Token Profiler Engine (Tiktoken Core)
-- **Responsibility:** Owns prompt analytics and volume verification.
-- **Behavior:** Calculates real-time input/output token counts using model-specific Byte Pair Encoding (BPE) matrices without mutating payload state. Supports Qwen35B local tokenizer + fallback to cl100k_base.
-
-### Cost Tracker
-- **Responsibility:** Maps token counts to USD cost per model tier.
-- **Behavior:** Deterministic pricing matrix (mock rates). Returns `cost_usd` in every response envelope.
-
-### Context Compactor (State-Aware Pruner)
-- **Responsibility:** Owns historical context optimization.
-- **Behavior:** Strips redundant system prompt restatements, flattens tool execution frames, and drops old conversational turns according to strict mathematical thresholds.
-
-### Semantic Routing Engine (ChromaDB Cache)
-- **Responsibility:** Owns operational execution placement.
-- **Behavior:** Performs low-latency semantic lookup on previous prompt hashes to execute high-speed local hits or routes queries to appropriate infrastructure tiers (Cheap vs. Premium pools).
-
-### Circuit Breaker
-- **Responsibility:** Protects against upstream cascading failures.
-- **Behavior:** Sliding-window failure-rate monitor. Opens circuit at 5% error rate over 60s window. After 30s timeout, transitions to half-open and allows a probe request.
-
----
-
-## 2. Ingestion Execution Flow
-
-```markdown
-Client Request → Gateway Validation → Token Profiling → Cost Calculation → Circuit Breaker Check → Context Compaction → Semantic Cache Check → Upstream Dispatch (Proxy)
-```
-
-1. **Ingest & Validate:** Client targets `TokenSieve` via an OpenAI/Groq compatible HTTP route (`/v1/chat/completions`). The gateway checks payload integrity via Pydantic.
-2. **Profile Volume:** The raw payload message array is passed to the Profiler to establish baseline input/output token scale.
-3. **Calculate Cost:** Token counts are mapped to USD cost using the deterministic pricing matrix.
-4. **Circuit Breaker Check:** Before proxy dispatch, the circuit breaker evaluates failure rate. If open, returns fallback response immediately.
-5. **Compact State (Phase 2+):** If total volume exceeds threshold boundaries, the Context Compactor prunes the message frame.
-6. **Evaluate Route:** The system looks up intent against local semantic cache metrics to choose the target model tier.
-7. **Dispatch Upstream:** The unified payload is forwarded to the external provider using non-blocking asynchronous HTTPX clients with retry logic (exponential backoff, max 2 retries).
-
----
-
-## 3. Response Envelope
-
-Every response follows this deterministic structure:
-
-```json
-{
-  "status": "ok",
-  "model": "Qwen/Qwen35B-A3B",
-  "cost_usd": 0.0012,
-  "latency_ms": 42,
-  "tokens": {
-    "in": 128,
-    "out": 64
-  },
-  "error": null
-}
-```
-
-When circuit breaker is open:
-```json
-{
-  "status": "fallback",
-  "model": "local",
-  "cost_usd": 0.0,
-  "latency_ms": 1,
-  "tokens": { "in": 0, "out": 0 },
-  "error": "CircuitOpen"
-}
-```
-
----
-
-## 4. Guarantees & Operational Constraints
-
-- **Schema Invariance:** The output payload structure returned to the client must perfectly match standard provider response interfaces, ensuring zero downstream pipeline breakage.
-- **Strict Latency Bound:** Internal processing overhead (token tracking + compilation) must stay under 15ms per request.
-- **Isolated State:** The compaction algorithm will never manipulate raw user inputs directly; edits are isolated to transient request wrappers.
-- **Async-Only:** All I/O is non-blocking. Zero synchronous calls in the hot path.
-- **Structured Logging:** JSON logs with `request_id` correlation per request.
-
----
-
-## 5. Deployment Topology (Phase 3)
+## System design
 
 ```
-                    ┌─────────────┐
-                    │   nginx     │
-                    │  (TLS term) │
-                    └──────┬──────┘
-                           │
-                    ┌──────┴──────┐
-                    │  TokenSieve │
-                    │  (uvicorn)  │
-                    └──────┬──────┘
-                           │
-              ┌────────────┼────────────┐
-              │            │            │
-        ┌─────▼─────┐ ┌───▼───┐ ┌─────▼─────┐
-        │  Redis    │ │Prom   │ │  Upstream  │
-        │  (cache)  │ │(met.) │ │  API Pool  │
-        └───────────┘ └───────┘ └───────────┘
+┌──────────┐    ┌───────────────┐    ┌──────────┐
+│ Your App │ ──▶│   TokenSieve  │ ──▶│    LLM   │
+│          │    │   :9000       │    │  :8000   │
+└──────────┘    └───────┬───────┘    └──────────┘
+                        │
+                    Token flow:
+                    ┌─────▼──────────────┐
+                    │ 1. Incoming request │
+                    │    (user messages)  │
+                    │                     │
+                    │ 2. InputOptimizer   │ ← Dedupe words, merge
+                    │    - Word dedup     │   overlapping sentences
+                    │    - Sentence merge │
+                    │                     │
+                    │ 3. OutputBudget     │ ← Control output size
+                    │    - Concise hint   │   before generation
+                    │    - Max tokens cap │
+                    │                     │
+                    │ 4. Forward to LLM   │
+                    │                     │
+                    │ 5. Return enriched  │
+                    │    response +       │
+                    │    optimization     │
+                    │    metadata         │
+                    └────────────────────┘
 ```
 
-### Infrastructure Components
+## Request flow
 
-| Component | Role | Phase |
-|-----------|------|-------|
-| Nginx | TLS termination, load balancing | Phase 3 |
-| TokenSieve | Core proxy gateway | Phase 1-3 |
-| Redis | Semantic cache (Phase 2+) | Phase 2+ |
-| Prometheus | Metrics scraping | Phase 3 |
-| Grafana | Dashboard visualization | Phase 3 |
+When a request hits `/v1/chat/completions`:
 
----
+1. **Token count (original)** → Count input tokens via tiktoken on raw messages
+2. **Input optimization** (if `?optimization=true`):
+   - _Word dedup_: scan each message, remove consecutive repeated words
+   - _Sentence merge_: for 2+ consecutive user messages, check word overlap (>60% = redundant). Keep the longer one.
+   - _Whitespace cleanup_: collapse spaces, trim
+   - Re-count tokens after optimization
+3. **Output budget** (if `?optimization=true`):
+   - _Concise directive_: append `". Be succinct."` to system prompt (or insert as system if absent)
+   - _Max tokens estimate_: scan the last user message for intent keywords. If user explicitly set `max_tokens`, respect it. If not, estimate:
+     - `summarize`, `TL;DR`, `brief` → 200 tokens
+     - `explain`, `describe`, `define` → 500 tokens
+     - `design`, `architect` → 1000 tokens
+     - default → 500 tokens (capped, prevents runaway generation)
+4. **Cost gate**: if estimated cost exceeds `COST_THRESHOLD_USD`, reject with 429
+5. **Forward**: proxy to upstream LLM via persistent httpx client (connection pooling)
+6. **Response**: return OpenAI-compatible format + `optimization` metadata block
 
-## 6. File Structure
+## Component details
 
-```
-tokensieve/
-├── app/
-│   ├── api/
-│   │   ├── middleware.py      # Metrics, request ID middleware
-│   │   └── router.py          # /v1/chat/completions route
-│   ├── core/
-│   │   ├── config.py          # pydantic-settings from .env
-│   │   ├── errors.py          # Custom exceptions
-│   │   └── circuit_breaker.py # Sliding-window failure monitor
-│   ├── models/
-│   │   └── schemas.py         # Pydantic request/response schemas
-│   ├── services/
-│   │   ├── token_counter.py   # TokenProfilingService (tiktoken)
-│   │   ├── cost_tracker.py    # CostCalculator
-│   │   ├── proxy.py           # ProxyService with circuit breaker
-│   │   ├── context_pruner.py  # ContextCompactor (Phase 2+)
-│   │   └── tokenization/      # Tokenizer registry & strategies
-│   └── main.py                # FastAPI app factory + lifespan
-├── tests/
-│   ├── test_core.py           # Core phase tests
-│   ├── test_phase2.py         # Phase 2 tests
-│   └── load_test.py           # Locust load test skeleton
-├── infra/metrics/
-│   └── prometheus.yml         # Prometheus scrape config
-├── .env.example               # Environment variable template
-├── Dockerfile                 # Multi-stage build
-├── docker-compose.yml         # Local dev stack
-└── .github/workflows/ci.yml   # GitHub Actions CI pipeline
+### InputOptimizer (`app/services/input_optimizer.py`)
+- **Word dedup**: regex-style scan. Compares each word (case-insensitive, stripped of punctuation). If it matches the previous word, skip it. Threshold: 1+ character words.
+- **Sentence merge**: pairwise comparison of consecutive user messages. Calculates word set overlap (intersection ÷ smaller set). If overlap ≥ 60%, keeps the longer message (more detail), drops the shorter one.
+- **Non-blocking**: all token counting uses the shared `TokenProfilingService` (async).
+
+### OutputBudget (`app/services/output_budget.py`)
+- **Concise directive**: minimal 2-word addition (`". Be succinct."`). Appended to existing system prompt if present. Inserted as new system message if absent. Designed to be subtle enough not to confuse the model.
+- **Dynamic max_tokens**: keyword-based estimation. Scans the last user message for intent keywords. Falls back to 500 token default cap if no keyword match. Only applies if user didn't explicitly set `max_tokens`.
+
+### ProxyService (`app/services/proxy.py`)
+- **Persistent client**: single `httpx.AsyncClient` per service instance. Connection pooling across requests (was creating new client per request → O(n) TCP overhead).
+- **Retry**: exponential backoff on 429/5xx errors. Configurable max retries.
+- **Circuit breaker**: supported via `CircuitBreaker` class but disabled by default.
+
+### TokenProfilingService (`app/services/token_counter.py`)
+- **tiktoken encoders**: loads cl100k_base (OpenAI standard) + o200k_base (GPT-4o) at startup
+- **Context-aware counting**: uses `tokens_per_message` framing (4 tokens overhead per message, +2 closure tokens)
+- **Lazy fallback**: if local encoder fails, gracefully falls back to cl100k_base
+
+### Router (`app/api/router.py`)
+- **Single endpoint**: `POST /v1/chat/completions`
+- **Query param**: `?optimization=true|false` overrides .env default
+- **Response**: OpenAI-compatible format + `optimization` metadata block
+
+## Why this works
+
+**Output tokens are 2-3x more expensive than input.** A request that spends 40 tokens on input but generates 2000 on output costs ~6x more on output alone.
+
+By preventing verbose generation upfront (directives + max_tokens cap) and trimming redundant input before the LLM sees it, we save on both sides without modifying the LLM's actual response content.
+
+**The key insight:** once the LLM generates tokens, you're billed. Post-processing saves nothing. All optimization must happen **before generation**.

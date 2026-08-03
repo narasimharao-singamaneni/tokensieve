@@ -423,9 +423,9 @@ def test_router_validation() -> None:
         assert "choices" in body
         assert len(body["choices"]) > 0
         assert "usage" in body
-        # savings fields contain cost_usd and latency_ms
-        assert "savings" in body
-        assert "cost_usd" in body["savings"]
+        # optimization metadata contains token savings info
+        assert "optimization" in body
+        assert "input_tokens_saved" in body["optimization"]
 
 
 def test_router_defaults_stream_to_false() -> None:

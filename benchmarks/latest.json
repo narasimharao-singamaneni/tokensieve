@@ -1,79 +1,94 @@
 {
-  "model": "qwen3.6:35b",
-  "gateway_url": "http://localhost:8000/v1/chat/completions",
+  "model": "mlx-community--Qwen3.6-27B-4bit",
+  "gateway_url": "http://localhost:9000/v1/chat/completions",
   "requests_per_size": 3,
-  "timestamp": "2026-06-29T20:06:20-0400",
+  "timestamp": "2026-07-31T18:12:58-0400",
   "contexts": {
     "short": {
       "baseline": {
-        "latency_p50_ms": 3295.9,
-        "latency_p95_ms": 6694.9,
-        "avg_latency_ms": 4273.8,
-        "input_tokens": 105,
-        "output_tokens": 466,
+        "latency_p50_ms": 14564.8,
+        "latency_p95_ms": 23763.9,
+        "avg_latency_ms": 16288.5,
+        "input_tokens": 57,
+        "output_tokens": 530,
         "success_rate_pct": 100.0
       },
-      "pruned": {
-        "latency_p50_ms": 4843.2,
-        "latency_p95_ms": 6808.1,
-        "avg_latency_ms": 4839.5,
-        "input_tokens": 105,
-        "output_tokens": 527,
+      "optimized": {
+        "latency_p50_ms": 11398.4,
+        "latency_p95_ms": 12601.0,
+        "avg_latency_ms": 10682.4,
+        "input_tokens_original": 46,
+        "input_tokens_optimized": 42,
+        "input_tokens_saved": 4,
+        "output_tokens": 343,
+        "directive_applied_pct": 100.0,
+        "max_tokens_capped_pct": 100.0,
         "success_rate_pct": 100.0
       },
       "savings": {
-        "input_token_reduction_pct": 0.0,
-        "output_token_reduction_pct": -13.1,
-        "total_token_savings": -61,
-        "cost_usd_saved": -0.00061
+        "input_tokens_saved": 1,
+        "input_reduction_pct": 1.8,
+        "output_tokens_saved": 187,
+        "output_reduction_pct": 35.3,
+        "total_tokens_saved": 188
       }
     },
     "medium": {
       "baseline": {
-        "latency_p50_ms": 23420.9,
-        "latency_p95_ms": 23736.3,
-        "avg_latency_ms": 22517.0,
-        "input_tokens": 592,
-        "output_tokens": 2452,
+        "latency_p50_ms": 185358.4,
+        "latency_p95_ms": 248661.5,
+        "avg_latency_ms": 197637.4,
+        "input_tokens": 87,
+        "output_tokens": 3905,
         "success_rate_pct": 100.0
       },
-      "pruned": {
-        "latency_p50_ms": 19168.3,
-        "latency_p95_ms": 20814.0,
-        "avg_latency_ms": 19383.6,
-        "input_tokens": 592,
-        "output_tokens": 1902,
+      "optimized": {
+        "latency_p50_ms": 17014.8,
+        "latency_p95_ms": 17265.7,
+        "avg_latency_ms": 17068.6,
+        "input_tokens_original": 76,
+        "input_tokens_optimized": 73,
+        "input_tokens_saved": 3,
+        "output_tokens": 500,
+        "directive_applied_pct": 100.0,
+        "max_tokens_capped_pct": 100.0,
         "success_rate_pct": 100.0
       },
       "savings": {
-        "input_token_reduction_pct": 0.0,
-        "output_token_reduction_pct": 22.4,
-        "total_token_savings": 550,
-        "cost_usd_saved": 0.0055
+        "input_tokens_saved": 0,
+        "input_reduction_pct": 0.0,
+        "output_tokens_saved": 3405,
+        "output_reduction_pct": 87.2,
+        "total_tokens_saved": 3405
       }
     },
     "long": {
       "baseline": {
-        "latency_p50_ms": 48566.4,
-        "latency_p95_ms": 56691.2,
-        "avg_latency_ms": 50879.1,
-        "input_tokens": 485,
-        "output_tokens": 4980,
-        "success_rate_pct": 100.0
+        "latency_p50_ms": 360001.2,
+        "latency_p95_ms": 360002.1,
+        "avg_latency_ms": 360001.4,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "success_rate_pct": 0.0
       },
-      "pruned": {
-        "latency_p50_ms": 41768.5,
-        "latency_p95_ms": 42752.3,
-        "avg_latency_ms": 41114.3,
-        "input_tokens": 485,
-        "output_tokens": 4038,
+      "optimized": {
+        "latency_p50_ms": 70532.2,
+        "latency_p95_ms": 70859.3,
+        "avg_latency_ms": 61906.3,
+        "input_tokens_original": 116,
+        "input_tokens_optimized": 112,
+        "input_tokens_saved": 4,
+        "output_tokens": 200,
+        "directive_applied_pct": 100.0,
+        "max_tokens_capped_pct": 100.0,
         "success_rate_pct": 100.0
       },
       "savings": {
-        "input_token_reduction_pct": 0.0,
-        "output_token_reduction_pct": 18.9,
-        "total_token_savings": 942,
-        "cost_usd_saved": 0.00942
+        "input_tokens_saved": -132,
+        "input_reduction_pct": 0.0,
+        "output_tokens_saved": -200,
+        "output_reduction_pct": 0.0,
+        "total_tokens_saved": -332
       }
     }
   }

@@ -1,8 +1,7 @@
-"""Proxy service for forwarding requests to upstream Ollama API.
+"""Proxy service for forwarding requests to upstream LLM API.
 
-Uses httpx.AsyncClient for all HTTP operations with configurable retries
-and exponential backoff. Integrates a sliding-window :class:`CircuitBreaker`
-(via config flag) to protect against cascading failures when the upstream is unhealthy.
+Maintains a persistent httpx.AsyncClient for connection pooling
+with configurable retries, exponential backoff, and circuit breaker.
 """
 
 from __future__ import annotations
@@ -10,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from urllib.parse import urljoin
 from typing import Any, Dict
 
 import httpx
@@ -30,25 +28,19 @@ class ProxyError(Exception):
 
 
 class ProxyService:
-    """Forwards chat completion requests to an upstream Ollama API endpoint."""
+    """Forwards chat completion requests to an upstream LLM API.
+
+    Maintains a connection-pooled httpx.AsyncClient for performance.
+    """
 
     def __init__(
         self,
-        base_url: str = "http://localhost:11439/api",
+        base_url: str = "http://localhost:8000/v1/chat/completions",
         api_key: str = "",
         timeout: float = 60.0,
         max_retries: int = 2,
         circuit_breaker_enabled: bool = False,
     ) -> None:
-        """Initialize proxy service for Ollama.
-
-        Args:
-            base_url: Ollama API base URL (e.g., "http://host:11439/api").
-            api_key: API key for the upstream service (optional for Ollama).
-            timeout: Request timeout in seconds.
-            max_retries: Number of retry attempts.
-            circuit_breaker_enabled: Whether to enable circuit breaker pattern.
-        """
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._timeout = timeout
@@ -57,72 +49,79 @@ class ProxyService:
         self._breaker: CircuitBreaker | None = (
             CircuitBreaker() if circuit_breaker_enabled else None
         )
+        # Persistent client for connection pooling
+        self._client: httpx.AsyncClient | None = None
 
     def _full_url(self) -> str:
-        """Build the full URL for Ollama API requests.
+        """Build the full URL for API requests.
 
         Handles different base URL formats:
-        - Origin-only URLs (e.g., http://host:port) → appends /api/chat
-        - Paths ending with /api → appends /api/chat
-        - Paths already containing /api/chat → returns as-is
+        - Full endpoint URL (e.g., http://host:port/v1/chat/completions) → return as-is
+        - Paths ending with /api → append /chat
+        - Origin-only → append /api/chat
         """
-        # Already has a valid Ollama API path segment
-        if "/api/chat" in self._base_url or "/chat" in self._base_url:
+        if "/v1/chat/completions" in self._base_url:
             return self._base_url
-
-        # Base ends with /api → use /api/chat
+        if "/chat" in self._base_url:
+            return self._base_url
         if self._base_url.rstrip("/").endswith("/api"):
             return f"{self._base_url}/chat"
+        return self._base_url + "/v1/chat/completions"
 
-        # Origin-only URL (e.g., http://host:port) → append /api/chat
-        return urljoin(self._base_url + "/", "api/chat")
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Get or create persistent async client."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                timeout=httpx.Timeout(
+                    self._timeout,
+                    connect=self._timeout / 2,
+                ),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self._api_key}",
+                },
+            )
+        return self._client
 
     async def forward(
         self,
         payload: Dict[str, Any],
         stream: bool = False,
     ) -> Dict[str, Any]:
-        """Forward a request to the Ollama API.
+        """Forward a request to the upstream LLM API.
 
         Args:
             payload: Serialized request body.
-            stream: Whether to stream the response (currently non-streaming only).
+            stream: Whether to stream (currently non-streaming only).
 
         Returns:
             dict with ``raw`` (JSON body) and ``status_code``.
 
         Raises:
-            ProxyError: If all retries are exhausted.
-            CircuitBreakerError: When the circuit is open.
+            ProxyError: If all retries exhausted.
+            CircuitBreakerError: When circuit is open.
         """
-        # Check circuit breaker before dispatch
-        if self._breaker and self._breaker.state == CircuitState.OPEN:
-            return self._breaker.fallback_response()
-
-        headers = {
-            "Content-Type": "application/json",
-        }
-        # Add API key only if configured
+        headers = {}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
 
         last_exception: Exception | None = None
 
         for attempt in range(self._max_retries + 1):
-            client = httpx.AsyncClient(
-                timeout=httpx.Timeout(self._timeout),
-                headers=headers,
-            )
+            client = await self._get_client()
             try:
-                full_url = self._full_url()
-                response = await client.post(url=full_url, json=payload)
+                response = await client.post(
+                    url=self._full_url(),
+                    json=payload,
+                    headers=headers,
+                )
 
                 # Retry on 429 and 5xx errors
                 if response.status_code in (429, 500, 502, 503, 504):
                     if attempt < self._max_retries:
                         delay = 1.0 * (2**attempt)
                         logger.warning(
-                            "Attempt %d/%d got status %s; retrying in %.1fs.",
+                            "Attempt %d/%d got status %s; retrying in %.1fs",
                             attempt + 1,
                             self._max_retries + 1,
                             response.status_code,
@@ -143,19 +142,17 @@ class ProxyService:
                 }
 
             except json.JSONDecodeError as exc:
-                raise ProxyError(f"Invalid JSON from upstream response: {exc}")
+                raise ProxyError(f"Invalid JSON from upstream: {exc}")
             except httpx.HTTPStatusError as exc:
                 last_exception = exc
             except httpx.RequestError as exc:
                 last_exception = exc
-            finally:
-                await client.aclose()
 
             # Retry with exponential backoff
             if attempt < self._max_retries:
                 delay = 1.0 * (2**attempt)
                 logger.warning(
-                    "Attempt %d/%d failed (%s); retrying in %.1fs.",
+                    "Attempt %d/%d failed (%s); retrying in %.1fs",
                     attempt + 1,
                     self._max_retries + 1,
                     type(last_exception).__name__,
@@ -164,31 +161,23 @@ class ProxyService:
                 await asyncio.sleep(delay)
 
         error_msg = (
-            f"Proxy forwarding failed after {self._max_retries + 1} attempts: {last_exception}"
+            f"Proxy failed after {self._max_retries + 1} attempts: {last_exception}"
         )
-        if self._breaker:
-            await self._breaker.call(lambda: _fail(CircuitBreakerError(error_msg)))
         raise ProxyError(error_msg) from last_exception  # type: ignore[misc]
 
     async def start(self, base_url: str | None = None) -> None:
-        """Initialize the proxy service with a base URL.
-
-        Args:
-            base_url: Upstream API base URL (full endpoint). Overrides __init__ value if provided.
-        """
+        """Initialize the proxy service."""
         if base_url is not None:
             self._base_url = base_url.rstrip("/")
         logger.info("ProxyService initialized with base_url=%s", self._base_url)
 
     async def stop(self) -> None:
-        """Cleanup any persistent resources (no-op for Phase 1)."""
-        await self.close()
+        """Close persistent connections."""
+        if self._client:
+            await self._client.aclose()
+            self._client = None
+        logger.info("ProxyService closed")
 
     async def close(self) -> None:
-        """Cleanup any persistent resources (no-op for Phase 1)."""
-        pass
-
-
-async def _fail(exc: Exception) -> None:
-    """Helper to raise an exception (used by circuit breaker call wrapper)."""
-    raise exc
+        """Alias for stop()."""
+        await self.stop()

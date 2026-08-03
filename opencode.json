@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "mlx": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "MLX Local Server",
+      "options": {
+        "baseURL": "http://localhost:8000/v1"
+      },
+      "models": {
+        "mlx-community/Qwen3.6-27B-4bit": {
+          "name": "Qwen 3.6 27B (Heavy Reasoning & Code)"
+        },
+      }
+    }
+  }
+}

@@ -534,7 +534,7 @@ def test_settings_default_values(monkeypatch: pytest.FixtureRequest) -> None:
 
     try:
         # Remove any .env files so Settings picks defaults
-        env_path = Path(".env")
+        env_path = Path(__file__).resolve().parents[1] / ".env"
         bak_path = env_path.with_suffix(".env.bak")
         if env_path.exists() and not bak_path.exists():
             env_path.rename(bak_path)
@@ -565,7 +565,7 @@ def test_settings_env_override(monkeypatch: pytest.FixtureRequest) -> None:
     import os
     from pathlib import Path
 
-    env_path = Path(".env")
+    env_path = Path(__file__).resolve().parents[1] / ".env"
     bak_path = env_path.with_suffix(".env.bak")
     if env_path.exists() and not bak_path.exists():
         env_path.rename(bak_path)

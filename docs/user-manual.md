@@ -8,23 +8,23 @@
 2. Copy `.env.example` to `.env` and configure:
    - `UPSTREAM_API_URL` → your LLM server (e.g., `http://localhost:8000/v1/chat/completions` for Ollama/MLX)
    - `UPSTREAM_API_KEY` → your API key
-   - `PORT` → change if 9000 conflicts (default stays 9000)
+   - `TOKENSIEVE_PORT` → change if 8000 conflicts (default stays 8000)
 3. Start: `uv run main.py`
 
 ### Basic usage
 
-Point your app at `http://localhost:9000` instead of your LLM directly. All requests go through TokenSieve.
+Point your app at `http://localhost:8000` instead of your LLM directly. All requests go through TokenSieve.
 
 **Without optimization** (passes through, adds metadata):
 ```bash
-curl http://localhost:9000/v1/chat/completions \
+curl http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"your-model","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
 **With optimization** (same + `?optimization=true`):
 ```bash
-curl "http://localhost:9000/v1/chat/completions?optimization=true" \
+curl "http://localhost:8000/v1/chat/completions?optimization=true" \
   -H "Content-Type: application/json" \
   -d '{"model":"your-model","messages":[{"role":"user","content":"Hello"}]}'
 ```

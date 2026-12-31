@@ -2,6 +2,11 @@
 
 **LLM token optimizer — reduce input and output tokens without losing meaning.**
 
+> **Status: archived learning project (2026).** This repo is published as a reference for
+> exploring LLM token-cost optimization (input dedup, output budgeting, cost tracking).
+> The core optimizations below are implemented; `PRODUCTION_PATH.md` and the slide decks
+> describe aspirational features that were never built. Not maintained — no support.
+
 TokenSieve sits between your app and your LLM API. It intercepts requests, optimizes the content, and forwards the reduced version — saving you tokens on both input and output side. Output tokens are 2-3x more expensive than input, and TokenSieve tackles both.
 
 ## What it does
@@ -26,18 +31,18 @@ uv sync
 # Configure (copy .env.example → .env, edit upstream URL + key)
 cp .env.example .env
 
-# Start server on port 9000
+# Start server on port 8000
 uv run main.py
 
 # Test
-curl http://localhost:9000/health
+curl http://localhost:8000/health
 ```
 
 ## Test it
 
 **Without optimization (baseline):**
 ```bash
-curl http://localhost:9000/v1/chat/completions \
+curl http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"your-model","messages":[
     {"role":"user","content":"hello hello how are are you"}
@@ -46,7 +51,7 @@ curl http://localhost:9000/v1/chat/completions \
 
 **With optimization (same request + `?optimization=true`):**
 ```bash
-curl "http://localhost:9000/v1/chat/completions?optimization=true" \
+curl "http://localhost:8000/v1/chat/completions?optimization=true" \
   -H "Content-Type: application/json" \
   -d '{"model":"your-model","messages":[
     {"role":"user","content":"hello hello how are are you"}
@@ -85,12 +90,12 @@ TokenSieve returns standard OpenAI-compatible responses with an added `optimizat
 
 | Variable | Default | Description |
 |---|---|---|
-| `UPSTREAM_API_URL` | `http://localhost:8000/v1/chat/completions` | Your LLM server endpoint |
-| `UPSTREAM_API_KEY` | *(required)* | API key for your LLM |
-| `PORT` | `9000` | TokenSieve listen port |
+| `UPSTREAM_API_URL` | `http://localhost:11439/api` | Your LLM server base URL (Ollama-style) |
+| `UPSTREAM_API_KEY` | *(optional)* | API key forwarded to your LLM provider |
+| `TOKENSIEVE_PORT` | `8000` | TokenSieve listen port |
 | `COST_THRESHOLD_USD` | `0.50` | Reject requests estimated above this |
 | `CONTEXT_OPTIMIZATION_ENABLED` | `false` | Default optimization state (override via `?optimization=true`) |
-| `PROXY_TIMEOUT` | `300` | Seconds before upstream timeout |
+| `PROXY_TIMEOUT` | `60` | Seconds before upstream timeout |
 
 ## Benchmarking
 

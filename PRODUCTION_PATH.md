@@ -1,5 +1,10 @@
 # TokenSieve — Production Rollout Runbook
 
+> ⚠️ **Note:** Parts of this runbook are aspirational. The `/metrics` endpoint, Grafana
+> dashboards, Redis, semantic cache, and some rollback env vars (`UPSTREAM_ENDPOINT`,
+> `CIRCUIT_BREAKER_THRESHOLD`) described below are **not implemented** in this codebase.
+> Treat the deployment steps as a sketch for learning purposes, not a verified procedure.
+
 ## 🏁 Quick Start
 
 ```bash

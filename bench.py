@@ -21,7 +21,7 @@ from typing import Any
 
 
 # ── Gateway endpoint ──────────────────────────────────────────────────────
-GATEWAY_URL = os.getenv("BENCHMARK_GATEWAY", "http://localhost:9000/v1/chat/completions")
+GATEWAY_URL = os.getenv("BENCHMARK_GATEWAY", "http://localhost:8000/v1/chat/completions")
 
 
 # ── Test prompts designed to trigger each optimization ───────────────────
